@@ -11,6 +11,10 @@ namespace CinemaApp
             Console.OutputEncoding = Encoding.UTF8;
             Console.InputEncoding = Encoding.UTF8;
 
+            const int capacity = 100;
+            double[] sessionAmounts = new double[capacity]; //масив сум/цін сеансів
+            int count = 0;                                  //лічильник заповнених елементів
+
             bool running = true;
             while (running)
             {
@@ -20,28 +24,90 @@ namespace CinemaApp
 
                 switch (choice)
                 {
-                    case "1": ShowAbout(); Pause(); break;
-                    case "2": RunPricingTabulation(); Pause(); break;
-                    case "3": RunHallRevenueTable(); Pause(); break;
-                    case "0": running = false; break;
-                    default: Console.WriteLine("Немає такого пункту меню."); Pause(); break;
+                    case "1":
+                        ShowAbout();
+                        Pause();
+                        break;
+
+                    case "2":
+                        double newAmount = ReadDoubleInRange("Введіть суму/ціну сеансу (0.01..100000): ", 0.01, 100000.0);
+                        AddValue(sessionAmounts, ref count, newAmount, capacity);
+                        Console.WriteLine($"Поточна кількість записів у Main: {count}");
+                        Pause();
+                        break;
+
+                    case "3":
+                        PrintValuesTable(sessionAmounts, count);
+                        Pause();
+                        break;
+
+                    case "4":
+                        if (count == 0)
+                        {
+                            Console.WriteLine("Масив порожній — статистики немає.");
+                        }
+                        else
+                        {
+                            FindMaxValue(sessionAmounts, count, out double maxVal, out int maxIndex);
+                            CalculateSumAndAverage(sessionAmounts, count, out double sum, out double avg);
+                            Console.WriteLine($"Кількість записів: {count}");
+                            Console.WriteLine($"Загальна сума: {sum:F2} грн");
+                            Console.WriteLine($"Середнє значення: {avg:F2} грн");
+                            Console.WriteLine($"Найбільше значення: {maxVal:F2} грн (позиція/номер {maxIndex})");
+                        }
+                        Pause();
+                        break;
+
+                    case "5":
+                        if (count == 0)
+                        {
+                            Console.WriteLine("Масив порожній — видаляти нічого.");
+                        }
+                        else
+                        {
+                            PrintValuesTable(sessionAmounts, count);
+                            int removeIndex = ReadIntInRange($"Введіть індекс для видалення (0..{count - 1}): ", 0, count - 1);
+                            RemoveAt(sessionAmounts, ref count, removeIndex);
+                            Console.WriteLine("Після видалення:");
+                            PrintValuesTable(sessionAmounts, count);
+                        }
+                        Pause();
+                        break;
+
+                    case "6":
+                        RunValueVsReferenceDemo();
+                        Pause();
+                        break;
+
+                    case "0":
+                        running = false;
+                        break;
+
+                    default:
+                        Console.WriteLine("Немає такого пункту меню.");
+                        Pause();
+                        break;
                 }
             }
 
             Console.WriteLine("Роботу завершено.");
         }
 
+        //головне меню
         static void ShowMenu()
         {
-            Console.WriteLine("=== Кінотеатр — головне меню ===");
+            Console.WriteLine("=== Кінотеатр — меню (ЛР №9) ===");
             Console.WriteLine("1 — довідка про тему");
-            Console.WriteLine("2 — таблиця вартості квитків (табулювання)");
-            Console.WriteLine("3 — таблиця виторгу по залах і днях");
+            Console.WriteLine("2 — додати значення (суму/ціну сеансу)");
+            Console.WriteLine("3 — показати таблицю значень");
+            Console.WriteLine("4 — показати статистику (максимум, сума, середнє)");
+            Console.WriteLine("5 — видалити елемент за індексом");
+            Console.WriteLine("6 — дослід: значимий тип vs масив (посилання)");
             Console.WriteLine("0 — вихід");
             Console.Write("Ваш вибір: ");
         }
 
-        //пауза та очищення екрана перед наступним кроком меню
+        //пауза та очищення екрана
         static void Pause()
         {
             Console.WriteLine("\nНатисніть будь-яку клавішу, щоб повернутися в меню...");
@@ -54,128 +120,115 @@ namespace CinemaApp
         {
             Console.WriteLine("Тема проєкту: №2 — Кінотеатр");
             Console.WriteLine("Головна сутність: Сеанс");
-            Console.WriteLine("Поля запису та їхні типи:");
-            Console.WriteLine("  - код сеансу (int)");
-            Console.WriteLine("  - назва фільму (string)");
-            Console.WriteLine("  - зал (string)");
-            Console.WriteLine("  - дата й час (DateTime)");
-            Console.WriteLine("  - ціна квитка (decimal)");
-            Console.WriteLine("  - продано місць (int)");
-            Console.WriteLine("  - усього місць (int)");
+            Console.WriteLine("Поля запису: код сеансу (int), назва фільму (string), зал (string), дата й час (DateTime), ціна квитка (decimal), продано місць (int), усього місць (int).");
             Console.WriteLine("Підсумкова величина: заповненість залів у відсотках і касовий збір за день.");
         }
 
-        //чистий метод обчислення        
-        static double CalculateOrderAmount(double ticketPrice, double quantity)
+        //додавання значення в масив
+        static void AddValue(double[] values, ref int count, double newValue, int capacity)
         {
-            double discountFactor = 1.0 - 0.03 * Math.Max(0.0, quantity - 1.0);
-            if (discountFactor < 0.70)
+            if (count >= capacity)
             {
-                discountFactor = 0.70;
+                Console.WriteLine("Помилка: масив заповнений, нові елементи додати неможливо.");
+                return;
             }
-            return ticketPrice * quantity * discountFactor;
+
+            values[count] = newValue;
+            count++; // змінює змінну count у Main завдяки ref
         }
 
-        //метод табулювання з трьома параметрами 
-        static void TabulateTicketCost(double from, double to, double step)
+        //виведення вмісту масиву
+        static void PrintValuesTable(double[] values, int count)
         {
-            const double baseTicketPrice = 150.0;
-
-            Console.WriteLine($"{"К-сть/Коеф.",14} | {"Сума (грн)",12}");
-            Console.WriteLine("---------------+-------------");
-
-            for (double x = from; x <= to + 1e-9; x += step)
+            if (count == 0)
             {
-                double amount = CalculateOrderAmount(baseTicketPrice, x);
-                Console.WriteLine($"{x,14:F2} | {amount,12:F2}");
+                Console.WriteLine("Список порожній.");
+                return;
+            }
+
+            Console.WriteLine($"{"Індекс",8} | {"Значення (грн)",16}");
+            Console.WriteLine("---------+-----------------");
+            for (int i = 0; i < count; i++)
+            {
+                Console.WriteLine($"{i,8} | {values[i],16:F2}");
             }
         }
 
-        //підготовка параметрів і запуск табулювання
-        static void RunPricingTabulation()
+        //пошук найбільшого значення та його індексу
+        static void FindMaxValue(double[] values, int count, out double maxValue, out int maxIndex)
         {
-            double from = ReadDouble("Введіть початок проміжку (0.5..10): ", 0.5, 10.0);
-            double to = ReadDouble("Введіть кінець проміжку (0.5..20): ", from, 20.0);
-            double step = ReadDouble("Введіть крок таблиці (0.1..5): ", 0.1, 5.0);
+            maxValue = values[0];
+            maxIndex = 0;
 
-            Console.WriteLine();
-            TabulateTicketCost(from, to, step);
-        }
-
-        //обчислення значення комірки виторгу для залу r та дня c
-        static int CalculateCellRevenue(int row, int col)
-        {
-            return row * 100 + col * 50;
-        }
-
-        //побудова таблиці на два входи
-        static void RunHallRevenueTable()
-        {
-            int rows = ReadInt("Введіть кількість рядків/залів (1..20): ", 1, 20);
-            int cols = ReadInt("Введіть кількість стовпців/днів (1..14): ", 1, 14);
-
-            int[] colSums = new int[cols];
-            int grandTotal = 0;
-
-            Console.WriteLine();
-            Console.Write($"{"Зал/Рядок",-12}");
-            for (int c = 1; c <= cols; c++)
+            for (int i = 1; i < count; i++)
             {
-                Console.Write($"{$"День {c}",10}");
-            }
-            Console.WriteLine($"{"Разом",12}");
-
-            for (int r = 1; r <= rows; r++)
-            {
-                int rowSum = 0;
-                Console.Write($"{"Зал " + r,-12}");
-
-                for (int c = 1; c <= cols; c++)
+                if (values[i] > maxValue)
                 {
-                    int cellValue = CalculateCellRevenue(r, c);
-                    rowSum += cellValue;
-                    colSums[c - 1] += cellValue;
-                    Console.Write($"{cellValue,10}");
+                    maxValue = values[i];
+                    maxIndex = i;
                 }
-
-                grandTotal += rowSum;
-                Console.WriteLine($"{rowSum,12}");
             }
-
-            Console.Write($"{"Разом",-12}");
-            for (int c = 0; c < cols; c++)
-            {
-                Console.Write($"{colSums[c],10}");
-            }
-            Console.WriteLine($"{grandTotal,12}");
         }
 
-        //безпечне зчитування цілого числа
-        static int ReadInt(string prompt, int min, int max)
+        //обчислення суми та середнього значення
+        static void CalculateSumAndAverage(double[] values, int count, out double sum, out double average)
         {
-            while (true)
+            sum = 0.0;
+            for (int i = 0; i < count; i++)
             {
-                Console.Write(prompt);
-                string raw = (Console.ReadLine() ?? "").Trim();
+                sum += values[i];
+            }
+            average = count > 0 ? sum / count : 0.0;
+        }
 
-                if (!int.TryParse(raw, out int value))
-                {
-                    Console.WriteLine("Помилка: потрібно ввести ціле число.");
-                    continue;
-                }
+        //видалення елемента з позиції
+        static void RemoveAt(double[] values, ref int count, int index)
+        {
+            if (index < 0 || index >= count)
+            {
+                Console.WriteLine("Помилка: некоректний індекс елемента.");
+                return;
+            }
 
-                if (value < min || value > max)
-                {
-                    Console.WriteLine($"Помилка: число має бути в межах від {min} до {max}.");
-                    continue;
-                }
+            for (int i = index; i < count - 1; i++)
+            {
+                values[i] = values[i + 1];
+            }
 
-                return value;
+            count--;
+            values[count] = 0.0; // очищаємо звільнену комірку
+        }
+
+        //демонстрація різниці
+        static void RunValueVsReferenceDemo()
+        {
+            int number = 100;
+            int[] samplePrices = { 150, 200, 250 };
+
+            Console.WriteLine($"До викликів: number = {number}, samplePrices[0] = {samplePrices[0]}");
+
+            TryChangeInt(number);
+            ChangeFirstArrayElement(samplePrices);
+
+            Console.WriteLine($"Після викликів: number = {number}, samplePrices[0] = {samplePrices[0]}");
+            Console.WriteLine("Пояснення: int передався копією (100 не змінилося), а масив — посиланням (елемент змінився на 999).");
+        }
+
+        static void TryChangeInt(int x)
+        {
+            x = 999; //змінюється лише локальна копія параметра
+        }
+
+        static void ChangeFirstArrayElement(int[] arr)
+        {
+            if (arr.Length > 0)
+            {
+                arr[0] = 999; //змінюється елемент у спільному масиві
             }
         }
 
-        //безпечне зчитування дробового числа
-        static double ReadDouble(string prompt, double min, double max)
+        //зчитування дробового числа
+        static double ReadDoubleInRange(string prompt, double min, double max)
         {
             while (true)
             {
@@ -185,7 +238,31 @@ namespace CinemaApp
                 if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ||
                     double.IsNaN(value) || double.IsInfinity(value))
                 {
-                    Console.WriteLine("Помилка: потрібно ввести коректне число.");
+                    Console.WriteLine("Помилка: введіть коректне число.");
+                    continue;
+                }
+
+                if (value < min || value > max)
+                {
+                    Console.WriteLine($"Помилка: значення має бути в межах від {min} до {max}.");
+                    continue;
+                }
+
+                return value;
+            }
+        }
+
+        //зчитування цілого числа
+        static int ReadIntInRange(string prompt, int min, int max)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string raw = (Console.ReadLine() ?? "").Trim();
+
+                if (!int.TryParse(raw, out int value))
+                {
+                    Console.WriteLine("Помилка: введіть ціле число.");
                     continue;
                 }
 
