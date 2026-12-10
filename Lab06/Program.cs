@@ -1,308 +1,152 @@
-﻿using System;
-using System.Globalization;
+using System;
 using System.Text;
 
 namespace CinemaApp
 {
     internal class Program
     {
-        //місткість сховища записів
-        const int Capacity = 100;
-
-        //сім паралельних масивів
-        static int[] ids = new int[Capacity];
-        static string[] movieTitles = new string[Capacity];
-        static string[] halls = new string[Capacity];
-        static DateTime[] sessionDates = new DateTime[Capacity];
-        static decimal[] ticketPrices = new decimal[Capacity];
-        static int[] soldSeats = new int[Capacity];
-        static int[] totalSeats = new int[Capacity];
-
-        static int count = 0;  //кількість реально заповнених комірок
-        static int nextId = 1; //лічильник для автонумерації
-
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
             Console.InputEncoding = Encoding.UTF8;
 
-            //три демонстраційні записи для швидкої перевірки
-            Seed();
-
             bool running = true;
             while (running)
             {
-                Console.WriteLine();
-                Console.WriteLine("=== Кінотеатр: облік сеансів ===");
-                Console.WriteLine("1 — додати сеанс");
-                Console.WriteLine("2 — показати всі сеанси");
-                Console.WriteLine("3 — знайти сеанс за номером");
-                Console.WriteLine("4 — видалити сеанс за номером");
+                Console.WriteLine("=== Кінотеатр — головне меню ===");
+                Console.WriteLine("1 — довідка про тему");
+                Console.WriteLine("2 — таблиця розрахунку вартості (табулювання)");
+                Console.WriteLine("3 — таблиця виторгу по залах і днях");
                 Console.WriteLine("0 — вихід");
                 Console.Write("Ваш вибір: ");
 
                 string choice = (Console.ReadLine() ?? "").Trim();
+                Console.WriteLine();
 
                 switch (choice)
                 {
                     case "1":
-                        AddSession();
+                        ShowAbout();
+                        Pause();
                         break;
                     case "2":
-                        PrintAllSessions();
+                        ShowPricingTable();
+                        Pause();
                         break;
                     case "3":
-                        FindSessionById();
-                        break;
-                    case "4":
-                        DeleteSessionById();
+                        ShowHallRevenueTable();
+                        Pause();
                         break;
                     case "0":
                         running = false;
+                        Console.WriteLine("Роботу завершено. До зустрічі!");
                         break;
                     default:
                         Console.WriteLine("Немає такого пункту меню. Спробуйте ще раз.");
+                        Pause();
                         break;
                 }
             }
-
-            Console.WriteLine("Роботу завершено.");
         }
 
-        //запис у першу вільну комірку всіх паралельних масивів
-        static void Store(string title, string hall, DateTime dateTime, decimal price, int sold, int total)
+        //пауза та очищення екрана перед наступним показом меню
+        static void Pause()
         {
-            ids[count] = nextId;
-            movieTitles[count] = title;
-            halls[count] = hall;
-            sessionDates[count] = dateTime;
-            ticketPrices[count] = price;
-            soldSeats[count] = sold;
-            totalSeats[count] = total;
-
-            count++;
-            nextId++;
+            Console.WriteLine("\nНатисніть будь-яку клавішу, щоб повернутися в меню...");
+            Console.ReadKey(true);
+            Console.Clear();
         }
 
-        //демонстраційні дані
-        static void Seed()
+        //довідка
+        static void ShowAbout()
         {
-            Store("Інтерстеллар", "Зал 1",
-                new DateTime(2026, 12, 10, 18, 30, 0), 180.00m, 85, 100);
-
-            Store("Дюна: Частина друга", "IMAX",
-                new DateTime(2026, 12, 10, 21, 0, 0), 240.00m, 120, 150);
-
-            Store("Мавка", "Зал 2",
-                new DateTime(2026, 12, 11, 14, 15, 0), 140.00m, 40, 80);
+            Console.WriteLine("Тема проєкту: №2 — Кінотеатр");
+            Console.WriteLine("Головна сутність: Сеанс");
+            Console.WriteLine("Поля запису та їхні типи:");
+            Console.WriteLine("  - код сеансу (int)");
+            Console.WriteLine("  - назва фільму (string)");
+            Console.WriteLine("  - зал (string)");
+            Console.WriteLine("  - дата й час (DateTime)");
+            Console.WriteLine("  - ціна квитка (decimal)");
+            Console.WriteLine("  - продано місць (int)");
+            Console.WriteLine("  - усього місць (int)");
+            Console.WriteLine("Підсумкова величина: заповненість залів у відсотках і касовий збір за день.");
         }
 
-        //допоміжний метод рівня Б: повертає індекс запису за номером або -1, якщо не знайдено
-        static int IndexOfId(int id)
+        //табулювання функції з дробовим кроком
+        static void ShowPricingTable()
         {
-            for (int i = 0; i < count; i++)
+            const double baseTicketPrice = 150.0;
+            double from = 1.0;
+            double to = 4.5;
+            double step = 0.5;
+
+            Console.WriteLine("Таблиця вартості замовлення (базовий квиток 150,00 грн, крок 0.5):");
+            Console.WriteLine($"{"Коеф./К-сть",14} | {"Сума (грн)",12}");
+            Console.WriteLine("---------------+-------------");
+
+            for (double x = from; x <= to + 1e-9; x += step)
             {
-                if (ids[i] == id)
-                {
-                    return i;
-                }
+                //невелика знижка за більший обсяг
+                double total = baseTicketPrice * x * (1.0 - 0.03 * (x - 1.0));
+                Console.WriteLine($"{x,14:F2} | {total,12:F2}");
             }
-            return -1;
         }
 
-        //додавання нового сеансу з перевіркою всіх полів
-        static void AddSession()
+        //таблиця вкладеними циклами з динамічними розмірами та рядком підсумків
+        static void ShowHallRevenueTable()
         {
-            if (count >= Capacity)
+            Console.Write("Введіть кількість рядків (залів, більше 0): ");
+            if (!int.TryParse(Console.ReadLine(), out int rows) || rows <= 0)
             {
-                Console.WriteLine($"Сховище заповнене: максимум {Capacity} записів.");
+                Console.WriteLine("Помилка: кількість рядків має бути цілим числом більшим за 0.");
                 return;
             }
 
-            Console.WriteLine("--- Новий сеанс ---");
-
-            Console.Write("Назва фільму: ");
-            string title = (Console.ReadLine() ?? "").Trim();
-            if (title.Length == 0)
+            Console.Write("Введіть кількість стовпців (днів/слотів, більше 0): ");
+            if (!int.TryParse(Console.ReadLine(), out int cols) || cols <= 0)
             {
-                Console.WriteLine("Помилка: назва фільму не може бути порожньою.");
+                Console.WriteLine("Помилка: кількість стовпців має бути цілим числом більшим за 0.");
                 return;
             }
 
-            Console.Write("Зал: ");
-            string hall = (Console.ReadLine() ?? "").Trim();
-            if (hall.Length == 0)
-            {
-                Console.WriteLine("Помилка: назва залу не може бути порожньою.");
-                return;
-            }
-
-            Console.Write("Дата і час сеансу (дд.мм.рррр гг:хх, наприклад 12.12.2026 19:00): ");
-            string dateText = (Console.ReadLine() ?? "").Trim();
-            bool dateOk = DateTime.TryParseExact(
-                dateText,
-                "dd.MM.yyyy HH:mm",
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.None,
-                out DateTime dateTime
-            );
-            if (!dateOk)
-            {
-                Console.WriteLine("Помилка: некоректна дата або час. Потрібен формат дд.мм.рррр гг:хх.");
-                return;
-            }
-
-            Console.Write("Ціна квитка, грн: ");
-            string priceText = (Console.ReadLine() ?? "").Trim().Replace(',', '.');
-            bool priceOk = decimal.TryParse(
-                priceText,
-                NumberStyles.Number,
-                CultureInfo.InvariantCulture,
-                out decimal price
-            );
-            if (!priceOk || price <= 0)
-            {
-                Console.WriteLine("Помилка: ціна має бути додатним числом.");
-                return;
-            }
-
-            Console.Write("Усього місць у залі: ");
-            if (!int.TryParse(Console.ReadLine(), out int total) || total <= 0)
-            {
-                Console.WriteLine("Помилка: кількість місць має бути додатним цілим числом.");
-                return;
-            }
-
-            Console.Write("Продано місць: ");
-            if (!int.TryParse(Console.ReadLine(), out int sold) || sold < 0 || sold > total)
-            {
-                Console.WriteLine($"Помилка: продано місць має бути цілим числом від 0 до {total}.");
-                return;
-            }
-
-            Store(title, hall, dateTime, price, sold, total);
-            Console.WriteLine($"Додано сеанс №{ids[count - 1]} на позицію {count - 1}. Зайнято: {count}/{Capacity}.");
-        }
-
-        //виведення всіх сеансів у вигляді таблиці
-        static void PrintAllSessions()
-        {
-            if (count == 0)
-            {
-                Console.WriteLine("Сеансів у списку немає.");
-                return;
-            }
+            //масив для підсумків по кожному стовпцю
+            int[] colSums = new int[cols];
+            int grandTotal = 0;
 
             Console.WriteLine();
-            Console.WriteLine(" №  | Фільм                | Зал          | Дата й час       | Ціна       | Місця       | Збір");
-            Console.WriteLine("----+----------------------+--------------+------------------+------------+-------------+------------");
-
-            decimal totalRevenue = 0m;
-            int totalSold = 0;
-            int totalCapacity = 0;
-
-            for (int i = 0; i < count; i++)
+            Console.Write($"{"Зал/Рядок",-12}");
+            for (int c = 1; c <= cols; c++)
             {
-                decimal revenue = soldSeats[i] * ticketPrices[i];
-                double occupancy = totalSeats[i] > 0 ? (double)soldSeats[i] / totalSeats[i] * 100.0 : 0.0;
-                string seatsInfo = $"{soldSeats[i]}/{totalSeats[i]} ({occupancy:F0}%)";
+                Console.Write($"{$"День {c}",10}");
+            }
+            Console.WriteLine($"{"Разом",12}");
 
-                Console.WriteLine(
-                    $"{ids[i],3} | " +
-                    $"{movieTitles[i],-20} | " +
-                    $"{halls[i],-12} | " +
-                    $"{sessionDates[i]:dd.MM.yyyy HH:mm} | " +
-                    $"{ticketPrices[i],10:F2} | " +
-                    $"{seatsInfo,-11} | " +
-                    $"{revenue,10:F2}"
-                );
+            for (int r = 1; r <= rows; r++)
+            {
+                int rowSum = 0; //лічильник суми рядка
+                Console.Write($"{"Зал " + r,-12}");
 
-                totalRevenue += revenue;
-                totalSold += soldSeats[i];
-                totalCapacity += totalSeats[i];
+                for (int c = 1; c <= cols; c++)
+                {
+                    //демонстраційне значення виторгу
+                    int value = r * 100 + c * 50;
+                    rowSum += value;
+                    colSums[c - 1] += value;
+                    Console.Write($"{value,10}");
+                }
+
+                grandTotal += rowSum;
+                Console.WriteLine($"{rowSum,12}");
             }
 
-            double overallOccupancy = totalCapacity > 0 ? (double)totalSold / totalCapacity * 100.0 : 0.0;
-
-            Console.WriteLine("----+----------------------+--------------+------------------+------------+-------------+------------");
-            Console.WriteLine(
-                $"Усього сеансів: {count} | " +
-                $"Загальна заповненість: {overallOccupancy:F1}% ({totalSold}/{totalCapacity}) | " +
-                $"Касовий збір: {totalRevenue:F2} грн"
-            );
-        }
-
-        //пошук сеансу за номером
-        static void FindSessionById()
-        {
-            Console.Write("Введіть номер сеансу для пошуку: ");
-            if (!int.TryParse(Console.ReadLine(), out int id))
+            //рядок підсумків по стовпцях і загальний підсумок у правому нижньому куті
+            Console.Write($"{"Разом",-12}");
+            for (int c = 0; c < cols; c++)
             {
-                Console.WriteLine("Помилка: номер має бути цілим числом.");
-                return;
+                Console.Write($"{colSums[c],10}");
             }
-
-            int index = IndexOfId(id);
-            if (index == -1)
-            {
-                Console.WriteLine($"Сеанс із номером {id} не знайдено.");
-                return;
-            }
-
-            decimal revenue = soldSeats[index] * ticketPrices[index];
-            double occupancy = (double)soldSeats[index] / totalSeats[index] * 100.0;
-
-            Console.WriteLine($"Знайдено сеанс на позиції {index} (індекс масиву):");
-            Console.WriteLine($"Номер: {ids[index]}");
-            Console.WriteLine($"Фільм: {movieTitles[index]}");
-            Console.WriteLine($"Зал: {halls[index]}");
-            Console.WriteLine($"Дата й час: {sessionDates[index]:dd.MM.yyyy HH:mm}");
-            Console.WriteLine($"Ціна квитка: {ticketPrices[index]:F2} грн");
-            Console.WriteLine($"Місця: продано {soldSeats[index]} з {totalSeats[index]} ({occupancy:F1}%)");
-            Console.WriteLine($"Збір за сеанс: {revenue:F2} грн");
-        }
-
-        static void DeleteSessionById()
-        {
-            Console.Write("Введіть номер сеансу для видалення: ");
-            if (!int.TryParse(Console.ReadLine(), out int id))
-            {
-                Console.WriteLine("Помилка: номер має бути цілим числом.");
-                return;
-            }
-
-            int index = IndexOfId(id);
-            if (index == -1)
-            {
-                Console.WriteLine($"Сеанс із номером {id} не знайдено.");
-                return;
-            }
-
-            Console.WriteLine($"Видаляємо сеанс №{ids[index]} («{movieTitles[index]}», {halls[index]}).");
-
-            //зсув усіх наступних елементів на одну позицію вліво
-            for (int i = index; i < count - 1; i++)
-            {
-                ids[i] = ids[i + 1];
-                movieTitles[i] = movieTitles[i + 1];
-                halls[i] = halls[i + 1];
-                sessionDates[i] = sessionDates[i + 1];
-                ticketPrices[i] = ticketPrices[i + 1];
-                soldSeats[i] = soldSeats[i + 1];
-                totalSeats[i] = totalSeats[i + 1];
-            }
-
-
-            count--;
-            ids[count] = 0;
-            movieTitles[count] = "";
-            halls[count] = "";
-            sessionDates[count] = default;
-            ticketPrices[count] = 0m;
-            soldSeats[count] = 0;
-            totalSeats[count] = 0;
-
-            Console.WriteLine($"Сеанс видалено. Залишилось записів: {count}/{Capacity}.");
+            Console.WriteLine($"{grandTotal,12}");
         }
     }
 }
